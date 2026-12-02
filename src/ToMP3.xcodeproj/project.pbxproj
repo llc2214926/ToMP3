@@ -1,0 +1,202 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A10000000000000000000001 /* NativeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000001 /* NativeApp.swift */; };
+		A10000000000000000000002 /* Domain.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* Domain.swift */; };
+		A10000000000000000000003 /* Localization.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000003 /* Localization.swift */; };
+		A10000000000000000000004 /* ConversionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000004 /* ConversionService.swift */; };
+		A10000000000000000000005 /* Assets in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000005 /* Assets */; };
+		A10000000000000000000006 /* icon.icns in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000006 /* icon.icns */; };
+		A10000000000000000000007 /* NativeSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000008 /* NativeSettings.swift */; };
+		A10000000000000000000008 /* LegacyStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000009 /* LegacyStyle.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		A20000000000000000000001 /* NativeApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeApp.swift; sourceTree = "<group>"; };
+		A20000000000000000000002 /* Domain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Domain.swift; sourceTree = "<group>"; };
+		A20000000000000000000003 /* Localization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Localization.swift; sourceTree = "<group>"; };
+		A20000000000000000000004 /* ConversionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversionService.swift; sourceTree = "<group>"; };
+		A20000000000000000000005 /* Assets */ = {isa = PBXFileReference; lastKnownFileType = folder; path = ToMP3/Assets; sourceTree = "<group>"; };
+		A20000000000000000000006 /* icon.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = ToMP3/Assets/icon.icns; sourceTree = SOURCE_ROOT; };
+		A20000000000000000000007 /* ToMP3.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ToMP3.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A20000000000000000000008 /* NativeSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeSettings.swift; sourceTree = "<group>"; };
+		A20000000000000000000009 /* LegacyStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegacyStyle.swift; sourceTree = "<group>"; };
+		A20000000000000000000010 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = ToMP3/Info.plist; sourceTree = SOURCE_ROOT; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		A30000000000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				A30000000000000000000002 /* Sources */,
+				A20000000000000000000005 /* Assets */,
+				A20000000000000000000006 /* icon.icns */,
+				A30000000000000000000003 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		A30000000000000000000002 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				A20000000000000000000001 /* NativeApp.swift */,
+				A20000000000000000000002 /* Domain.swift */,
+				A20000000000000000000003 /* Localization.swift */,
+				A20000000000000000000004 /* ConversionService.swift */,
+				A20000000000000000000008 /* NativeSettings.swift */,
+				A20000000000000000000009 /* LegacyStyle.swift */,
+				A20000000000000000000010 /* Info.plist */,
+			);
+			path = ToMP3;
+			sourceTree = "<group>";
+		};
+		A30000000000000000000003 /* Products */ = {
+			isa = PBXGroup;
+			children = (A20000000000000000000007 /* ToMP3.app */,);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A40000000000000000000001 /* ToMP3 */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A70000000000000000000002 /* Build configuration list for PBXNativeTarget "ToMP3" */;
+			buildPhases = (
+				A50000000000000000000002 /* Sources */,
+				A50000000000000000000003 /* Frameworks */,
+				A50000000000000000000004 /* Resources */,
+			);
+			buildRules = ();
+			dependencies = ();
+			name = ToMP3;
+			productName = ToMP3;
+			productReference = A20000000000000000000007 /* ToMP3.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A60000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 2700; TargetAttributes = {A40000000000000000000001 = {CreatedOnToolsVersion = 27.1; }; }; };
+			buildConfigurationList = A70000000000000000000001 /* Build configuration list for PBXProject "ToMP3" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, Base, zh-Hans,);
+			mainGroup = A30000000000000000000001;
+			productRefGroup = A30000000000000000000003 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (A40000000000000000000001 /* ToMP3 */,);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A50000000000000000000002 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000001 /* NativeApp.swift in Sources */,
+				A10000000000000000000002 /* Domain.swift in Sources */,
+				A10000000000000000000003 /* Localization.swift in Sources */,
+				A10000000000000000000004 /* ConversionService.swift in Sources */,
+				A10000000000000000000007 /* NativeSettings.swift in Sources */,
+				A10000000000000000000008 /* LegacyStyle.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		A50000000000000000000003 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXResourcesBuildPhase section */
+		A50000000000000000000004 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000005 /* Assets in Resources */,
+				A10000000000000000000006 /* icon.icns in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		A80000000000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				SDKROOT = macosx;
+			};
+			name = Debug;
+		};
+		A80000000000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				SDKROOT = macosx;
+			};
+			name = Release;
+		};
+		A80000000000000000000003 /* Debug */ = {
+			isa = XCBuildConfiguration;
+				buildSettings = {
+				ARCHS = arm64;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				CODE_SIGNING_ALLOWED = YES;
+				CURRENT_PROJECT_VERSION = 6;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ToMP3/Info.plist;
+					MACOSX_DEPLOYMENT_TARGET = 12.0;
+					MARKETING_VERSION = 1.1.0;
+					PRODUCT_BUNDLE_IDENTIFIER = local.tomp3.app;
+					PRODUCT_NAME = ToMP3;
+					SDKROOT = macosx;
+					SUPPORTED_PLATFORMS = macosx;
+					SWIFT_VERSION = 5.0;
+				};
+			name = Debug;
+		};
+		A80000000000000000000004 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ARCHS = arm64;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				CODE_SIGNING_ALLOWED = YES;
+				CURRENT_PROJECT_VERSION = 6;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ToMP3/Info.plist;
+				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MARKETING_VERSION = 1.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = local.tomp3.app;
+				PRODUCT_NAME = ToMP3;
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+				SWIFT_VERSION = 5.0;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		A70000000000000000000001 /* Build configuration list for PBXProject "ToMP3" */ = {isa = XCConfigurationList; buildConfigurations = (A80000000000000000000001 /* Debug */, A80000000000000000000002 /* Release */,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		A70000000000000000000002 /* Build configuration list for PBXNativeTarget "ToMP3" */ = {isa = XCConfigurationList; buildConfigurations = (A80000000000000000000003 /* Debug */, A80000000000000000000004 /* Release */,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+/* End XCConfigurationList section */
+	};
+	rootObject = A60000000000000000000001 /* Project object */;
+}

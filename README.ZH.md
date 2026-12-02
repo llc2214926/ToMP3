@@ -1,25 +1,20 @@
 # ToMP3
 
-[English](README.md) | 中文
+中文 | [English](README.md)
 
-把各音乐平台的加密音频、常见音频及视频中的音轨**真正转成 MP3** 的桌面小工具，支持 macOS（Apple Silicon）。
+ToMP3 是一款原生 macOS 应用，可将音乐平台的加密文件、普通音频和视频中的音轨**真正转换为 MP3**。支持 Apple Silicon Mac 和 macOS 12 及以上版本。
 
-> **⚠ 仅支持 macOS**：Windows 构建不在本项目的支持范围内，本文也不做描述。
+应用不会只改扩展名：已有 MP3 音轨直接复制，不重复编码；其他音轨会转码为 MP3。MP3 转码有损，无法恢复源文件已经丢失的细节。
 
-不是改扩展名：解密得到 FLAC、OGG、M4A 等格式时，会用内置 FFmpeg（libmp3lame）实际转码。**默认「高」品质（VBR `-q:a 0`）**；已有 MP3 音轨直接复制，不重复编码。转码有损，应用不会宣称保留原始音质。
+## 功能
 
-## 界面截图
-
-![ToMP3 1.1.0 中文双栏工作台](docs/screenshots/workspace-zh.png)
-
-<details>
-<summary>压缩品质设置</summary>
-
-![ToMP3 1.1.0 中文品质设置](docs/screenshots/settings-zh.png)
-
-</details>
-
-截图由 1.1.0（构建 4）发布程序集的真实 Avalonia 窗口控件在离屏环境中渲染，使用生成的音频样例；不是 HTML 设计稿，未包含系统窗口按钮和原生菜单。
+- 批量添加文件和文件夹，支持拖入文件，并按顺序逐个处理。
+- 解密支持的音乐格式、转换常见音频，或提取视频的第一条音轨。
+- 选择与源文件同目录或统一输出到指定文件夹。
+- 选择高、标准、小体积 VBR 品质，或固定 128 / 192 / 256 / 320 kbps CBR。
+- 界面支持中文和英文；外观可跟随系统或切换浅色、深色。
+- 可停止当前批次；只有新 MP3 校验成功后才会替换已有同名输出。
+- 可在访达中打开或定位文件；完成项保留在列表，只有明确重新转换才会重跑。
 
 ## 支持的格式
 
@@ -33,77 +28,35 @@
 | 喜马拉雅 | `.x2m` `.x3m` |
 | 百度音乐 | `.bkc*` |
 | 咪咕音乐 | `.mmp4` |
-| 普通音频 | `.flac` `.ogg` `.oga` `.opus` `.m4a` `.aac` `.wav` `.aiff` `.wma` `.ape` |
+| 普通音频 | `.flac` `.ogg` `.oga` `.opus` `.m4a` `.aac` `.wav` `.aiff` `.aif` `.wma` `.ape` |
 | 视频 | `.mp4` `.mkv` `.mov` `.avi` `.webm` `.flv` `.wmv` `.asf` `.m4v` `.mpg` `.mpeg` `.ts` `.mts` `.m2ts` `.3gp` `.3g2` `.vob` `.ogv` `.rm` `.rmvb` |
 
-解密器与 FFmpeg 均随应用内置（`ncmdump`、`um`、FFmpeg 8.0.3 + 静态链接 LAME 3.100），无需安装任何依赖。
+应用内置 ncmdump、Unlock Music、FFmpeg 和 MP3 编码器，无需另外安装转换工具。
 
-## 1.1.0：双栏工作台与设置
+### QQ 音乐说明
 
-左侧管理任务，右侧查看输出位置、切换品质并开始转换。完整格式列表移到左下角，可按需展开。
-
-- **设置入口**：窗口右上角齿轮，或 macOS 左上角 **ToMP3 → 设置…**（`⌘,`）。
-- **外观与语言**：浅色、深色、跟随系统；默认跟随系统。界面默认中文，可切换 English，立即生效。
-- **输出位置**：与源文件同目录，或统一保存到指定文件夹；选择取消不改变原设置。
-- **压缩品质**：高（默认，VBR 0）、标准（VBR 2）、小体积（VBR 5）；高级设置可选 CBR 128 / 192 / 256 / 320 kbps。
-- **密钥管理**：检查本机 QQ 音乐登录态、重新检测和查看登录指引；不展示、保存或导出原始凭据，不缓存歌曲密钥。本版不提供手动密钥或数据库导入。
-
-普通偏好自动保存到 `~/Library/Application Support/ToMP3/settings.json`。主题和语言即时更新；输出位置与品质以「开始转换」时的设置固定到本批次，转换途中修改仅影响下次开始。
-
-品质只影响需要编码的音轨。MP3 是有损格式，更高品质不能恢复源文件已丢失的细节，也不保证比原文件更小。
+部分新版 `.mflac` 和 `.mgg` 文件需要联网换取密钥。ToMP3 使用这台 Mac 上已有的 QQ 音乐登录信息；登录账号须是下载歌曲的账号，且拥有歌曲权限。转换时 QQ 音乐客户端无需保持运行。本机存在登录信息不代表凭据仍有效，也不代表账号有歌曲权限。凭据不会显示，也不会写入 ToMP3 的设置或日志。部分需要客户端数据库的格式（包括某些 `.kgg`）可能无法解密。
 
 ## 使用
 
-1. 把文件或整个文件夹拖进窗口，也可以点击「添加文件 / 文件夹」使用系统选择器。
-2. 在右侧确认输出位置和品质——保留源文件，同名输出会覆盖。
-3. 点击「开始转换」。任务串行执行，可随时停止；失败或取消时旧的目标文件不会被破坏。
-4. 完成、失败、跳过等状态在清单中按行显示，双击或右键可在 Finder 中定位文件。完成项默认不重跑，可右键「重新转换」。
+1. 把文件或文件夹拖入 ToMP3，或点击「添加文件 / 文件夹」。
+2. 设置输出位置和 MP3 品质。
+3. 点击「开始转换」，需要停止时点击「停止转换」。
+4. 查看每个文件的结果；双击列表行或使用右键菜单在访达中定位文件。
 
-视频与音频使用同一窗口、导入入口和任务清单。视频提取第一条音轨（不是按默认音轨标记选择），保留已有标签及附带封面，不保留视频画面；MP3 音轨直接复制，其他音轨转码为 MP3。没有音轨的文件会标记失败并说明原因，源视频不变。
+通过 **ToMP3 → 设置…** 或快捷键 **⌘,** 打开设置，可更改外观、语言、输出位置、品质及 QQ 音乐登录指引。偏好保存在 `~/Library/Application Support/ToMP3/settings.json`。
 
-## 已知限制
+## 从源码构建
 
-- 新版 QQ 音乐（macOS 客户端 19.57+）下载的 `.mflac`/`.mgg` 密钥不在文件里，需要联网并用本机 QQ 音乐客户端登录过下载这些歌的账号后才能解密。
-- 没有登录态、凭据过期或账号无权限时，会按界面语言给出解决途径。设置中的「已找到本机登录态」不代表已验证有效期或歌曲权限，这些在转换时验证。
-- 需要外部数据库的格式（如部分酷狗 `.kgg`）不能仅凭扩展名保证解密；本版尚无数据库导入入口。
-- `.mp3` 输入不认领：已是 MP3 不重复编码。
-- Linux 与移动端不在支持范围。
-
-## 系统要求
-
-- macOS 12+（Apple Silicon）
-
-## 构建
-
-需要 .NET 8 SDK；详细约定见 [AGENTS.md](AGENTS.md)。
+需要安装包含 macOS SDK 的 Xcode。打开 `src/ToMP3.xcodeproj` 并构建 **ToMP3** scheme，或运行：
 
 ```bash
-# 构建
-dotnet build src/ToMP3/ToMP3.csproj -c Release
-
-# 启动开发界面
-dotnet run --project src/ToMP3/ToMP3.csproj
-
-# 发布 macOS arm64 自包含 .app
-dotnet publish src/ToMP3/ToMP3.csproj -c Release -r osx-arm64 --self-contained true -o dist/ToMP3.app/Contents/MacOS/
-codesign --force --deep --sign - dist/ToMP3.app
+xcodebuild -project src/ToMP3.xcodeproj -scheme ToMP3 -configuration Release \
+  -destination 'platform=macOS' -derivedDataPath artifacts/DerivedData build
 ```
 
-图标源文件为 `src/ToMP3/Assets/icon.svg`。导出 PNG、ICNS 和 ICO 时必须保留圆角外的透明区域，不能铺白底；图标更新时同步这些资源及 `Info.plist` 中的构建号。
+应用包输出到 `artifacts/DerivedData/Build/Products/Release/ToMP3.app`。
 
 ## 许可
 
-ToMP3 以 [MIT](LICENSE) 发布。
-
-### 内置第三方工具
-
-| 工具 | 用途 | 许可 | 随包内容 |
-|---|---|---|---|
-| [ncmdump](src/ToMP3/Assets/ncmdump/README.md) | 解密 `.ncm` | MIT | 版权声明 + 许可全文（`Assets/ncmdump/README.md` 文末） |
-| [um](src/ToMP3/Assets/um/README.md) | 解密其余各家私有加密格式 | MIT | 版权声明 + 许可全文（`Assets/um/README.md` 文末） |
-| FFmpeg / ffprobe 8.0.3 | 音频转码、视频音轨提取 | LGPL-2.1 | `Assets/ffmpeg/FFmpeg-LICENSE.txt` + `NOTICE.txt`（含 SHA-256） |
-| LAME 3.100 | MP3 编码 | LGPL | `Assets/ffmpeg/LAME-LICENSE.txt` |
-| TagLib 2.3（ncmdump 依赖） | 音频元数据 | LGPL-2.1 / MPL | `Assets/ncmdump/TagLib-LICENSE-*.txt`、`TagLib-AUTHORS.txt` |
-| zlib 1.3.1 | PNG 封面解码 | zlib | `Assets/ffmpeg/NOTICE.txt` 记录来源与校验值 |
-
-对应源码 tarball 与 `build.sh` 随包提供（`Assets/<工具名>/source/`），满足 LGPL 重新构建要求。本项目以独立子进程调用以上工具，不与它们产生链接关系。
+ToMP3 使用 [MIT 许可](LICENSE)。内置第三方工具的声明和许可文本位于 `src/ToMP3/Assets/` 及各工具的 README 中。

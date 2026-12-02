@@ -1,33 +1,16 @@
-FFmpeg 8.0.3 与 LAME 3.100
+# FFmpeg 8.0.3 and LAME 3.100
 
-本目录的 ffmpeg/ffprobe 为独立命令行工具，仅由 ToMP3 通过子进程调用，按平台各一份：
-macOS arm64（Mach-O）与 Windows x64（PE32+，文件名带 .exe）。两个平台由同一份源码、
-同一段解码器筛选逻辑构建，见 build.sh 的 mac / win 分支。
-FFmpeg 和 libmp3lame 静态链接：macOS 版动态依赖仅来自系统库（libz 来自系统），
-Windows 版动态依赖仅来自系统 DLL（zlib 随包源码静态编入）。运行不需要 Homebrew、额外 FFmpeg 或网络。
-macOS 部署目标为 12.0。未启用 GPL 或 nonfree 组件。
+The bundled `ffmpeg` and `ffprobe` are macOS arm64 command-line tools called as separate processes by ToMP3. FFmpeg and libmp3lame are statically linked; remaining dynamic dependencies are macOS system libraries. The build targets macOS 12, disables network access, and does not enable GPL or nonfree components.
 
-许可：
-- FFmpeg：Copyright (c) 2000-2026 the FFmpeg developers，LGPL-2.1-or-later，全文见 FFmpeg-LICENSE.txt。
-- LAME：Copyright (c) the LAME developers，LGPL-2.0-or-later，全文见 LAME-LICENSE.txt；各源文件版权声明保留在源码包中。
-- 软件不提供任何担保，具体权利和条件以随附许可全文为准。
+- FFmpeg: LGPL-2.1-or-later; complete license in `FFmpeg-LICENSE.txt`.
+- LAME: LGPL-2.0-or-later; complete license in `LAME-LICENSE.txt`.
+- FFmpeg source: `source/ffmpeg-8.0.3.tar.xz`, SHA-256 `6136812ea6d4e68bdba27e33c2a94382711cdf4f8602ffef056ff792bd6f9818`; the official signature `source/ffmpeg-8.0.3.tar.xz.asc` and key file `source/ffmpeg-devel.asc` are included.
+- LAME source: `source/lame-3.100.tar.gz`, SHA-256 `ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e`.
 
-完整对应源码随应用一同提供：
-- source/ffmpeg-8.0.3.tar.xz
-  https://ffmpeg.org/releases/ffmpeg-8.0.3.tar.xz
-  SHA-256: 6136812ea6d4e68bdba27e33c2a94382711cdf4f8602ffef056ff792bd6f9818
-  同目录附官方公钥及签名；已验证签名指纹 FCF986EA15E6E293A5644F10B4322F04D67658D8。
-- source/lame-3.100.tar.gz
-  https://downloads.sourceforge.net/project/lame/lame/3.100/lame-3.100.tar.gz
-  SHA-256: ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e
-  校验值与 Homebrew LAME 3.100 配方一致。
-- source/zlib-1.3.1.tar.gz
-  https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz
-  SHA-256: 9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23
-  macOS 用系统 libz；Windows 没有系统 zlib，用这份源码交叉编译静态库（PNG 封面解码依赖它）。
+Both source archives are unmodified. Rebuild on macOS with Xcode command-line tools:
 
-三份源码均未修改，构建参数完整保留在 build.sh。重建：
-  bash src/ToMP3/Assets/ffmpeg/build.sh /绝对路径/artifacts/ffmpeg-build       # macOS arm64，需要 Xcode 工具
-  bash src/ToMP3/Assets/ffmpeg/build.sh /绝对路径/artifacts/ffmpeg-build win   # Windows x64，需要 mingw-w64 与 nasm
-脚本将从随附源码重建并替换当前目录对应平台的工具。可修改源码及相应校验值，重建使用修改版本。
-运行 ToMP3 不需要这些构建工具；构建脚本和源码仅用于许可履行与复现。
+```bash
+bash src/ToMP3/Assets/ffmpeg/build.sh artifacts/ffmpeg-build
+```
+
+The script checks source hashes, rebuilds the tools, signs them ad hoc, and checks their dynamic dependencies. Rebuilding is only needed when changing bundled tools; running ToMP3 does not require Xcode command-line tools or Homebrew.

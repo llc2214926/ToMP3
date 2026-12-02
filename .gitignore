@@ -1,6 +1,10 @@
 **/bin/
 **/obj/
-/dist
-.DS_Store
+/DerivedData/
+**/DerivedData/
+**/.build/
+**/.swiftpm/
+/dist/
 /artifacts/
 /tests/
+.DS_Store
