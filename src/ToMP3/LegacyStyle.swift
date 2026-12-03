@@ -176,6 +176,11 @@ extension AppAppearance {
         }
     }
 
+    var resolvedColorScheme: ColorScheme {
+        if let colorScheme { return colorScheme }
+        return NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .dark : .light
+    }
+
     var nsAppearance: NSAppearance? {
         switch self {
         case .system: nil
@@ -191,54 +196,294 @@ extension View {
     }
 }
 
+struct UnifiedTitlebarRegions: NSViewRepresentable {
+    var allowsZoom = true
+
+    func makeNSView(context: Context) -> TitlebarDragView {
+        let view = TitlebarDragView()
+        view.allowsZoom = allowsZoom
+        return view
+    }
+
+    func updateNSView(_ view: TitlebarDragView, context: Context) {
+        view.allowsZoom = allowsZoom
+    }
+}
+
+final class TitlebarDragView: NSView {
+    var allowsZoom = true
+
+    override var mouseDownCanMoveWindow: Bool { true }
+
+    override func mouseUp(with event: NSEvent) {
+        super.mouseUp(with: event)
+        guard allowsZoom, event.clickCount == 2, let window,
+              window.styleMask.contains(.resizable) else { return }
+        let action = UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick")
+        if action == "None" { return }
+        if action == "Minimize" {
+            window.performMiniaturize(nil)
+        } else {
+            window.performZoom(nil)
+        }
+    }
+}
+
+@MainActor
+enum UnifiedWindowStyle {
+    static let titlebarHeight: CGFloat = 54
+    static let buttonLeading: CGFloat = 20
+    static let defaultButtonStep: CGFloat = 20
+
+    static func apply(_ window: NSWindow, title: String? = nil, appearance: NSAppearance?,
+                      backgroundColor: NSColor?) {
+        window.styleMask.insert(.fullSizeContentView)
+        window.titleVisibility = .hidden
+        if let title, window.title != title { window.title = title }
+        window.titlebarAppearsTransparent = true
+        window.appearance = appearance
+        if let backgroundColor { window.backgroundColor = backgroundColor }
+        window.toolbar = nil
+        window.titlebarSeparatorStyle = .none
+        window.isMovableByWindowBackground = true
+    }
+
+    static func layoutTitlebar(in window: NSWindow) {
+        guard !window.styleMask.contains(.fullScreen),
+              let close = window.standardWindowButton(.closeButton),
+              let titlebarView = close.superview,
+              let container = titlebarView.superview,
+              let themeFrame = container.superview else { return }
+
+        // 系统标题栏自带的底色/玻璃材质视图必须隐藏，否则会在 54pt 顶栏上再叠一条独立条带。
+        for subview in container.subviews where subview !== titlebarView {
+            if !subview.isHidden { subview.isHidden = true }
+            subview.alphaValue = 0
+        }
+        container.wantsLayer = true
+        container.layer?.backgroundColor = NSColor.clear.cgColor
+        if titlebarView.wantsLayer == false { titlebarView.wantsLayer = true }
+        titlebarView.layer?.backgroundColor = NSColor.clear.cgColor
+
+        let buttons = [close,
+                       window.standardWindowButton(.miniaturizeButton),
+                       window.standardWindowButton(.zoomButton)].compactMap { $0 }
+
+        let originY = themeFrame.isFlipped ? 0 : (themeFrame.bounds.height - titlebarHeight)
+        let targetContainer = NSRect(x: 0, y: originY, width: themeFrame.bounds.width, height: titlebarHeight)
+        if container.frame != targetContainer { container.frame = targetContainer }
+        if titlebarView.frame != container.bounds { titlebarView.frame = container.bounds }
+
+        var step = defaultButtonStep
+        if buttons.count > 1 {
+            let measured = buttons[1].frame.minX - buttons[0].frame.minX
+            if measured > 0 { step = measured }
+        }
+        for (index, button) in buttons.enumerated() {
+            let buttonY = round((titlebarHeight - button.frame.height) / 2)
+            let target = NSPoint(x: buttonLeading + step * CGFloat(index), y: buttonY)
+            if button.frame.origin != target { button.setFrameOrigin(target) }
+        }
+    }
+}
+
+/// 三个窗口共用的 NSWindow 基类：每次布局、成为主窗口或调整大小时重新套用一体化顶栏，
+/// 避免 AppKit 或 SwiftUI 在窗口激活后把系统标题栏样式还原。
+class UnifiedWindow: NSWindow {
+    private var isApplyingChrome = false
+    private var didClearInitialFocus = false
+
+    override func layoutIfNeeded() {
+        super.layoutIfNeeded()
+        applyUnifiedChrome()
+    }
+
+    override func becomeKey() {
+        super.becomeKey()
+        applyUnifiedChrome()
+        clearInitialFocusRingIfNeeded()
+    }
+
+    override func becomeMain() {
+        super.becomeMain()
+        applyUnifiedChrome()
+    }
+
+    override func makeKeyAndOrderFront(_ sender: Any?) {
+        super.makeKeyAndOrderFront(sender)
+        applyUnifiedChrome()
+    }
+
+    override func orderFront(_ sender: Any?) {
+        super.orderFront(sender)
+        applyUnifiedChrome()
+    }
+
+    func applyUnifiedChrome() {
+        guard !isApplyingChrome else { return }
+        isApplyingChrome = true
+        defer { isApplyingChrome = false }
+        styleMask.insert(.fullSizeContentView)
+        if titleVisibility != .hidden { titleVisibility = .hidden }
+        if !titlebarAppearsTransparent { titlebarAppearsTransparent = true }
+        if titlebarSeparatorStyle != .none { titlebarSeparatorStyle = .none }
+        UnifiedWindowStyle.layoutTitlebar(in: self)
+    }
+
+    /// 启动时不显示键盘焦点蓝框（不抢占用户注意），用户按 Tab 后仍可正常键盘导航。
+    private func clearInitialFocusRingIfNeeded() {
+        guard !didClearInitialFocus else { return }
+        didClearInitialFocus = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in
+            guard let self, self.firstResponder is NSView else { return }
+            self.makeFirstResponder(nil)
+        }
+    }
+}
+
 struct WindowChrome: NSViewRepresentable {
     let initialSize: NSSize
     let minimumSize: NSSize
     var title: String? = nil
+    var appearance: NSAppearance? = nil
     var backgroundColor: NSColor? = nil
-    var fullSizeContentView = false
+    var fixedWidthOnly = false
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> NSView {
-        let view = NSView()
-        DispatchQueue.main.async {
-            Self.configure(view.window, coordinator: context.coordinator, size: initialSize,
-                           minimum: minimumSize, title: title, backgroundColor: backgroundColor,
-                           fullSizeContentView: fullSizeContentView)
+        let view = ChromeObserverView()
+        let coordinator = context.coordinator
+        view.onWindowReady = { [weak coordinator] window in
+            guard let coordinator else { return }
+            Self.configure(window, coordinator: coordinator, size: initialSize,
+                           minimum: minimumSize, title: title, appearance: appearance,
+                           backgroundColor: backgroundColor, fixedWidthOnly: fixedWidthOnly)
         }
         return view
     }
 
     func updateNSView(_ view: NSView, context: Context) {
-        DispatchQueue.main.async {
-            Self.configure(view.window, coordinator: context.coordinator, size: initialSize,
-                           minimum: minimumSize, title: title, backgroundColor: backgroundColor,
-                           fullSizeContentView: fullSizeContentView)
+        let coordinator = context.coordinator
+        if let observer = view as? ChromeObserverView {
+            observer.onWindowReady = { [weak coordinator] window in
+                guard let coordinator else { return }
+                Self.configure(window, coordinator: coordinator, size: initialSize,
+                               minimum: minimumSize, title: title, appearance: appearance,
+                               backgroundColor: backgroundColor, fixedWidthOnly: fixedWidthOnly)
+            }
+        }
+        DispatchQueue.main.async { [weak view, weak coordinator] in
+            guard let coordinator else { return }
+            Self.configure(view?.window, coordinator: coordinator, size: initialSize,
+                           minimum: minimumSize, title: title, appearance: appearance,
+                           backgroundColor: backgroundColor, fixedWidthOnly: fixedWidthOnly)
         }
     }
 
-    final class Coordinator {
-        var configuredWindow: ObjectIdentifier?
+    final class ChromeObserverView: NSView {
+        var onWindowReady: ((NSWindow) -> Void)?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let window { onWindowReady?(window) }
+        }
     }
 
+    @MainActor
+    final class Coordinator {
+        weak var window: NSWindow?
+        weak var observedContainer: NSView?
+        var configuredWindow: ObjectIdentifier?
+        nonisolated(unsafe) var observers: [NSObjectProtocol] = []
+        var isAdjusting = false
+
+        deinit {
+            observers.forEach(NotificationCenter.default.removeObserver)
+        }
+
+        func attach(to targetWindow: NSWindow) {
+            guard window !== targetWindow else { return }
+            observers.forEach(NotificationCenter.default.removeObserver)
+            observers.removeAll()
+            observedContainer = nil
+            window = targetWindow
+
+            let names: [Notification.Name] = [
+                NSWindow.didResizeNotification,
+                NSWindow.didEndLiveResizeNotification,
+                NSWindow.didExitFullScreenNotification,
+                NSWindow.didDeminiaturizeNotification,
+                NSWindow.didBecomeKeyNotification,
+                NSWindow.didResignKeyNotification
+            ]
+            for name in names {
+                observers.append(NotificationCenter.default.addObserver(
+                    forName: name, object: targetWindow, queue: .main
+                ) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.layoutTrafficLights() }
+                })
+            }
+        }
+
+        @MainActor
+        func layoutTrafficLights() {
+            guard !isAdjusting, let window else { return }
+            isAdjusting = true
+            defer { isAdjusting = false }
+
+            if let titlebarView = window.standardWindowButton(.closeButton)?.superview,
+               let container = titlebarView.superview,
+               observedContainer !== container {
+                observedContainer = container
+                container.postsFrameChangedNotifications = true
+                observers.append(NotificationCenter.default.addObserver(
+                    forName: NSView.frameDidChangeNotification, object: container, queue: .main
+                ) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.layoutTrafficLights() }
+                })
+            }
+
+            UnifiedWindowStyle.layoutTitlebar(in: window)
+        }
+    }
+
+    @MainActor
     private static func configure(_ window: NSWindow?, coordinator: Coordinator, size: NSSize,
-                                  minimum: NSSize, title: String?, backgroundColor: NSColor?,
-                                  fullSizeContentView: Bool) {
+                                  minimum: NSSize, title: String?, appearance: NSAppearance?,
+                                  backgroundColor: NSColor?, fixedWidthOnly: Bool) {
         guard let window else { return }
-        if fullSizeContentView { window.styleMask.insert(.fullSizeContentView) }
-        window.titleVisibility = title == nil ? .hidden : .visible
-        if let title { window.title = title }
-        window.titlebarAppearsTransparent = true
-        if let backgroundColor { window.backgroundColor = backgroundColor }
-        window.toolbar = nil
-        window.titlebarSeparatorStyle = fullSizeContentView ? .none : .line
-        window.isMovableByWindowBackground = true
+        coordinator.attach(to: window)
+        UnifiedWindowStyle.apply(window, title: title, appearance: appearance,
+                                 backgroundColor: backgroundColor)
         window.minSize = minimum
         let identifier = ObjectIdentifier(window)
         if coordinator.configuredWindow != identifier {
             coordinator.configuredWindow = identifier
-            window.setContentSize(size)
+            if fixedWidthOnly {
+                if let contentView = window.contentView {
+                    contentView.layoutSubtreeIfNeeded()
+                    let fittedHeight = max(minimum.height, ceil(contentView.fittingSize.height))
+                    window.setContentSize(NSSize(width: size.width, height: fittedHeight))
+                }
+            } else {
+                window.setContentSize(size)
+            }
+            DispatchQueue.main.async { [weak window, weak coordinator] in
+                if !fixedWidthOnly, let window {
+                    window.minSize = minimum
+                    window.setContentSize(size)
+                }
+                window?.makeFirstResponder(nil)
+                coordinator?.layoutTrafficLights()
+            }
+        } else if fixedWidthOnly, let contentView = window.contentView {
+            contentView.layoutSubtreeIfNeeded()
+            let fittedHeight = max(minimum.height, ceil(contentView.fittingSize.height))
+            if abs(window.frame.height - fittedHeight) > 1 {
+                window.setContentSize(NSSize(width: size.width, height: fittedHeight))
+            }
         }
+        coordinator.layoutTrafficLights()
     }
 }

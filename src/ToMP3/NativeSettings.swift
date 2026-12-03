@@ -21,6 +21,11 @@ struct SettingsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            settingsTitlebar
+                .frame(height: 54)
+                .background(UnifiedTitlebarRegions())
+                .background(palette.card)
+                .overlay(alignment: .bottom) { Rectangle().fill(palette.border).frame(height: 1) }
             HStack(spacing: 0) {
                 sidebar.frame(width: 158)
                 Rectangle().fill(palette.border).frame(width: 1)
@@ -38,14 +43,25 @@ struct SettingsView: View {
         .foregroundColor(palette.text)
         .tint(palette.primary)
         .font(.custom("PingFang SC", size: 13))
+        .preferredColorScheme(store.settings.appearance.colorScheme)
         .background(WindowChrome(initialSize: NSSize(width: 760, height: 556),
                                  minimumSize: NSSize(width: 700, height: 530),
                                  title: L10n.text("settingsTitle", language: language),
+                                 appearance: store.settings.appearance.nsAppearance,
                                  backgroundColor: NSColor(palette.card)))
+        .ignoresSafeArea(.container, edges: .top)
     }
 }
 
 private extension SettingsView {
+    private var settingsTitlebar: some View {
+        Text(L10n.text("settingsTitle", language: language))
+            .legacyFont(16, weight: .semibold)
+            .lineLimit(1)
+            .padding(.horizontal, 100)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .allowsHitTesting(false)
+    }
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(spacing: 5) {
@@ -527,6 +543,14 @@ struct AboutView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            Text(L10n.text("about", language: language))
+                .legacyFont(16, weight: .semibold)
+                .lineLimit(1)
+                .padding(.horizontal, 90)
+                .frame(maxWidth: .infinity)
+                .frame(height: 54)
+                .allowsHitTesting(false)
+                .background(UnifiedTitlebarRegions(allowsZoom: false))
             VStack(spacing: 12) {
                 Image(nsImage: NSImage(contentsOfFile: Bundle.main.resourceURL!
                     .appendingPathComponent("Assets/icon.png").path) ?? NSImage())
@@ -553,33 +577,106 @@ struct AboutView: View {
                     .buttonStyle(LegacyButtonStyle(palette: palette, kind: .primary))
                     .frame(width: 112)
             }
-            .padding(28)
+            .padding(EdgeInsets(top: 12, leading: 28, bottom: 28, trailing: 28))
             .frame(width: 420)
         }
         .background(palette.card)
         .foregroundColor(palette.text)
         .preferredColorScheme(store.settings.appearance.colorScheme)
-        .background(WindowChrome(initialSize: NSSize(width: 420, height: 500),
+        .background(WindowChrome(initialSize: NSSize(width: 420, height: 536),
                                  minimumSize: NSSize(width: 420, height: 500),
                                  title: L10n.text("about", language: language),
-                                 backgroundColor: NSColor(palette.card)))
+                                 appearance: store.settings.appearance.nsAppearance,
+                                 backgroundColor: NSColor(palette.card),
+                                 fixedWidthOnly: true))
+        .ignoresSafeArea(.container, edges: .top)
+    }
+}
+
+private final class EscapeClosableWindow: UnifiedWindow {
+    override func cancelOperation(_ sender: Any?) {
+        performClose(nil)
     }
 }
 
 @MainActor
-final class AboutWindowController: NSWindowController {
+final class SettingsWindowController: NSWindowController {
+    private static var shared: SettingsWindowController?
     private var observation: AnyCancellable?
 
+    static func show(settings: SettingsStore, page: String? = nil) {
+        if let page { settings.activeSettingsPage = page }
+        let controller = shared ?? {
+            let created = SettingsWindowController(settings: settings)
+            shared = created
+            return created
+        }()
+        if let window = controller.window, window.isMiniaturized {
+            window.deminiaturize(nil)
+        }
+        controller.showWindow(nil)
+        controller.window?.makeKeyAndOrderFront(nil)
+    }
+
     init(settings: SettingsStore) {
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 420, height: 500),
-                              styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        window.title = L10n.text("about", language: settings.settings.language)
-        window.appearance = settings.settings.appearance.nsAppearance
+        let window = EscapeClosableWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 760, height: 556),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            backing: .buffered, defer: false
+        )
+        window.title = L10n.text("settingsTitle", language: settings.settings.language)
+        window.minSize = NSSize(width: 700, height: 530)
         window.isReleasedWhenClosed = false
+        UnifiedWindowStyle.apply(window, title: L10n.text("settingsTitle", language: settings.settings.language),
+                                 appearance: settings.settings.appearance.nsAppearance,
+                                 backgroundColor: NSColor(ToMP3Palette(settings.settings.appearance.resolvedColorScheme).card))
+        let hosting = NSHostingController(
+            rootView: SettingsView().environmentObject(settings)
+        )
+        if #available(macOS 13.0, *) { hosting.sizingOptions = [] }
+        window.contentViewController = hosting
+        window.setContentSize(NSSize(width: 760, height: 556))
         window.center()
+        super.init(window: window)
+        observation = settings.$settings.sink { [weak window] updated in
+            window?.appearance = updated.appearance.nsAppearance
+            window?.title = L10n.text("settingsTitle", language: updated.language)
+        }
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+}
+
+@MainActor
+final class AboutWindowController: NSWindowController {
+    private static var shared: AboutWindowController?
+    private var observation: AnyCancellable?
+
+    static func show(settings: SettingsStore) {
+        let controller = shared ?? {
+            let created = AboutWindowController(settings: settings)
+            shared = created
+            return created
+        }()
+        controller.showWindow(nil)
+        controller.window?.makeKeyAndOrderFront(nil)
+    }
+
+    init(settings: SettingsStore) {
+        let window = EscapeClosableWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 420, height: 536),
+            styleMask: [.titled, .closable, .fullSizeContentView],
+            backing: .buffered, defer: false
+        )
+        window.title = L10n.text("about", language: settings.settings.language)
+        window.isReleasedWhenClosed = false
+        UnifiedWindowStyle.apply(window, title: L10n.text("about", language: settings.settings.language),
+                                 appearance: settings.settings.appearance.nsAppearance,
+                                 backgroundColor: NSColor(ToMP3Palette(settings.settings.appearance.resolvedColorScheme).card))
         window.contentViewController = NSHostingController(
             rootView: AboutView().environmentObject(settings)
         )
+        window.center()
         super.init(window: window)
         observation = settings.$settings.sink { [weak window] updated in
             window?.appearance = updated.appearance.nsAppearance

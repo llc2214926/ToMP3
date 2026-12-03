@@ -1,40 +1,165 @@
 import AppKit
+import Combine
 import SwiftUI
 import UniformTypeIdentifiers
 
 @main
-struct ToMP3App: App {
-    @StateObject private var settings = SettingsStore()
-    @State private var aboutWindow: AboutWindowController?
+enum ToMP3Application {
+    @MainActor
+    static func main() {
+        let application = NSApplication.shared
+        let delegate = AppDelegate()
+        application.delegate = delegate
+        application.setActivationPolicy(.regular)
+        application.run()
+    }
+}
 
-    var body: some Scene {
-        WindowGroup("ToMP3") {
-            MainView()
-                .environmentObject(settings)
-                .preferredColorScheme(colorScheme)
-        }
-        .commands {
-            CommandGroup(replacing: .appInfo) {
-                Button(L10n.text("about", language: settings.settings.language)) {
-                    if let aboutWindow {
-                        aboutWindow.showWindow(nil)
-                    } else {
-                        let window = AboutWindowController(settings: settings)
-                        aboutWindow = window
-                        window.showWindow(nil)
-                    }
-                }
-            }
-        }
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    let settings = SettingsStore()
+    private var mainWindowController: MainWindowController?
+    private var observation: AnyCancellable?
 
-        Settings {
-            SettingsView()
-                .environmentObject(settings)
-                .preferredColorScheme(colorScheme)
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        rebuildMenu()
+        let controller = MainWindowController(settings: settings)
+        mainWindowController = controller
+        controller.showWindow(nil)
+        controller.window?.makeKeyAndOrderFront(nil)
+        observation = settings.$settings.sink { [weak self] _ in
+            MainActor.assumeIsolated { self?.rebuildMenu() }
         }
     }
 
-    private var colorScheme: ColorScheme? { settings.settings.appearance.colorScheme }
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        guard !flag else { return true }
+        mainWindowController?.showWindow(nil)
+        mainWindowController?.window?.makeKeyAndOrderFront(nil)
+        return true
+    }
+
+    @objc func showAbout(_ sender: Any?) {
+        AboutWindowController.show(settings: settings)
+    }
+
+    @objc func showSettings(_ sender: Any?) {
+        SettingsWindowController.show(settings: settings)
+    }
+
+    private func rebuildMenu() {
+        NSApp.mainMenu = MainMenu.make(language: settings.settings.language, delegate: self)
+    }
+}
+
+@MainActor
+final class MainWindowController: NSWindowController {
+    private var observation: AnyCancellable?
+
+    init(settings: SettingsStore) {
+        let window = UnifiedWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 1040, height: 680),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            backing: .buffered, defer: false
+        )
+        window.title = "ToMP3"
+        window.minSize = NSSize(width: 900, height: 640)
+        window.isReleasedWhenClosed = false
+        UnifiedWindowStyle.apply(window, appearance: settings.settings.appearance.nsAppearance,
+                                 backgroundColor: NSColor(ToMP3Palette(settings.settings.appearance.resolvedColorScheme).window))
+        let hosting = NSHostingController(
+            rootView: MainView().environmentObject(settings)
+        )
+        if #available(macOS 13.0, *) { hosting.sizingOptions = [] }
+        window.contentViewController = hosting
+        window.setContentSize(NSSize(width: 1040, height: 680))
+        window.center()
+        super.init(window: window)
+        observation = settings.$settings.sink { [weak window] updated in
+            window?.appearance = updated.appearance.nsAppearance
+        }
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+}
+
+@MainActor
+enum MainMenu {
+    static func make(language: AppLanguage, delegate: AppDelegate) -> NSMenu {
+        let mainMenu = NSMenu()
+        mainMenu.addItem(appMenu(language: language, delegate: delegate))
+        mainMenu.addItem(editMenu(language: language))
+        let windowItem = windowMenu(language: language)
+        mainMenu.addItem(windowItem)
+        NSApp.windowsMenu = windowItem.submenu
+        return mainMenu
+    }
+
+    private static func appMenu(language: AppLanguage, delegate: AppDelegate) -> NSMenuItem {
+        let item = NSMenuItem()
+        let menu = NSMenu(title: "ToMP3")
+        item.submenu = menu
+
+        let about = menu.addItem(withTitle: L10n.text("about", language: language),
+                                 action: #selector(AppDelegate.showAbout(_:)), keyEquivalent: "")
+        about.target = delegate
+        menu.addItem(.separator())
+        let settings = menu.addItem(withTitle: L10n.text("settings", language: language),
+                                    action: #selector(AppDelegate.showSettings(_:)), keyEquivalent: ",")
+        settings.target = delegate
+        menu.addItem(.separator())
+        menu.addItem(withTitle: L10n.text("menuHide", language: language),
+                     action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        let hideOthers = menu.addItem(withTitle: L10n.text("menuHideOthers", language: language),
+                                      action: #selector(NSApplication.hideOtherApplications(_:)),
+                                      keyEquivalent: "h")
+        hideOthers.keyEquivalentModifierMask = [.command, .option]
+        menu.addItem(withTitle: L10n.text("menuShowAll", language: language),
+                     action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
+        menu.addItem(.separator())
+        menu.addItem(withTitle: L10n.text("menuQuit", language: language),
+                     action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        return item
+    }
+
+    private static func editMenu(language: AppLanguage) -> NSMenuItem {
+        let item = NSMenuItem()
+        let menu = NSMenu(title: L10n.text("menuEdit", language: language))
+        item.submenu = menu
+        menu.addItem(withTitle: L10n.text("menuUndo", language: language),
+                     action: Selector(("undo:")), keyEquivalent: "z")
+        let redo = menu.addItem(withTitle: L10n.text("menuRedo", language: language),
+                                action: Selector(("redo:")), keyEquivalent: "z")
+        redo.keyEquivalentModifierMask = [.command, .shift]
+        menu.addItem(.separator())
+        menu.addItem(withTitle: L10n.text("menuCut", language: language),
+                     action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        menu.addItem(withTitle: L10n.text("menuCopy", language: language),
+                     action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        menu.addItem(withTitle: L10n.text("menuPaste", language: language),
+                     action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        menu.addItem(withTitle: L10n.text("menuSelectAll", language: language),
+                     action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        return item
+    }
+
+    private static func windowMenu(language: AppLanguage) -> NSMenuItem {
+        let item = NSMenuItem()
+        let menu = NSMenu(title: L10n.text("menuWindow", language: language))
+        item.submenu = menu
+        menu.addItem(withTitle: L10n.text("menuMinimize", language: language),
+                     action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        menu.addItem(withTitle: L10n.text("menuZoom", language: language),
+                     action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
+        menu.addItem(.separator())
+        menu.addItem(withTitle: L10n.text("menuBringAllToFront", language: language),
+                     action: #selector(NSApplication.arrangeInFront(_:)), keyEquivalent: "")
+        return item
+    }
 }
 
 @MainActor
@@ -65,6 +190,7 @@ private struct MainView: View {
         VStack(spacing: 0) {
             mainTitlebar
                 .frame(height: 54)
+                .background(UnifiedTitlebarRegions())
                 .background(palette.window)
                 .overlay(alignment: .bottom) { Rectangle().fill(palette.border).frame(height: 1) }
             HStack(spacing: 0) {
@@ -84,8 +210,10 @@ private struct MainView: View {
         .font(.custom("PingFang SC", size: 13))
         .background(WindowChrome(initialSize: NSSize(width: 1040, height: 680),
                                  minimumSize: NSSize(width: 900, height: 640),
-                                 backgroundColor: NSColor(palette.window), fullSizeContentView: true))
-        .ignoresSafeArea(edges: .top)
+                                 title: "ToMP3",
+                                 appearance: store.settings.appearance.nsAppearance,
+                                 backgroundColor: NSColor(palette.window)))
+        .ignoresSafeArea(.container, edges: .top)
         .alert(L10n.text("workspace", language: language), isPresented: $showingError) {
             Button(L10n.text("done", language: language), role: .cancel) {}
         } message: { Text(notice) }
@@ -139,15 +267,9 @@ extension MainView {
             .accessibilityLabel(L10n.text("settings", language: language))
     }
 
-    @ViewBuilder
     private func settingsEntry<Label: View>(_ page: String,
-                                             @ViewBuilder label: () -> Label) -> some View {
-        if #available(macOS 14.0, *) {
-            SettingsLink { label() }
-                .simultaneousGesture(TapGesture().onEnded { store.activeSettingsPage = page })
-        } else {
-            Button { openSettings(page: page) } label: { label() }
-        }
+                                            @ViewBuilder label: () -> Label) -> some View {
+        Button { openSettings(page: page) } label: { label() }
     }
 
     private var settingsButtonLabel: some View {
@@ -654,10 +776,7 @@ extension MainView {
     }
 
     private func openSettings(page: String = "appearance") {
-        store.activeSettingsPage = page
-        let action = Selector(ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 13
-                              ? "showSettingsWindow:" : "showPreferencesWindow:")
-        NSApp.sendAction(action, to: nil, from: nil)
+        SettingsWindowController.show(settings: store, page: page)
     }
 
     private func openOutput() {
