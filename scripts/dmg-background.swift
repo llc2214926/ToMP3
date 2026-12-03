@@ -1,5 +1,7 @@
 // 生成 DMG 安装窗口背景图（1x / 2x），供 scripts/package-dmg.sh 使用。
-// 用法：swift scripts/dmg-background.swift <输出目录>
+//
+// 用法：swift scripts/dmg-background.swift <输出目录> [标题] [副标题] [脚注]
+//   未传的文案取默认值（ToMP3 当前样式）；脚注传空字符串则不绘制底部胶囊。
 // 输出：<输出目录>/background-1x.png（640×400）、background-2x.png（1280×800）
 
 import AppKit
@@ -85,7 +87,13 @@ func drawTransferArrow(centerY: CGFloat) {
     theme.restoreGState()
 }
 
-func render(scale: CGFloat, to url: URL) {
+struct Copy {
+    let title: String
+    let subtitle: String
+    let footnote: String
+}
+
+func render(scale: CGFloat, copy: Copy, to url: URL) {
     let pixelWidth = Int(Spec.width * scale)
     let pixelHeight = Int(Spec.height * scale)
     guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil,
@@ -121,34 +129,36 @@ func render(scale: CGFloat, to url: URL) {
                                endRadius: 120, options: [])
     }
 
-    drawText("安装 ToMP3", font: font(22, weight: .semibold), color: Spec.textPrimary,
+    drawText(copy.title, font: font(22, weight: .semibold), color: Spec.textPrimary,
              centerX: Spec.width / 2, top: 32)
-    drawText("把左边的应用拖到右边的「应用程序」文件夹",
+    drawText(copy.subtitle,
              font: font(12, weight: .regular), color: Spec.textSecondary,
              centerX: Spec.width / 2, top: 70)
 
     drawTransferArrow(centerY: Spec.height - Spec.iconCenterY)
 
-    let footnote = "已内置 ncmdump · Unlock Music · FFmpeg，无需另装转换工具"
-    let footnoteFont = font(11, weight: .regular)
-    let footnoteSize = (footnote as NSString).size(withAttributes: [.font: footnoteFont])
-    let pillHeight = footnoteSize.height + 11
-    let pill = NSRect(x: (Spec.width - footnoteSize.width) / 2 - 15,
-                      y: Spec.height - 330 - 7,
-                      width: footnoteSize.width + 30,
-                      height: pillHeight)
-    let pillPath = NSBezierPath(roundedRect: pill, xRadius: pill.height / 2, yRadius: pill.height / 2)
-    NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.72).setFill()
-    pillPath.fill()
-    NSColor(srgbRed: 0xE1 / 255.0, green: 0xE7 / 255.0, blue: 0xF0 / 255.0, alpha: 0.9).setStroke()
-    pillPath.lineWidth = 1
-    pillPath.stroke()
-    let footnoteAttributes: [NSAttributedString.Key: Any] = [.font: footnoteFont,
-                                                            .foregroundColor: Spec.textTertiary]
-    let footnoteRect = NSRect(x: pill.minX + 15,
-                              y: pill.minY + (pillHeight - footnoteSize.height) / 2,
-                              width: footnoteSize.width, height: footnoteSize.height)
-    (footnote as NSString).draw(in: footnoteRect, withAttributes: footnoteAttributes)
+    if !copy.footnote.isEmpty {
+        let footnote = copy.footnote
+        let footnoteFont = font(11, weight: .regular)
+        let footnoteSize = (footnote as NSString).size(withAttributes: [.font: footnoteFont])
+        let pillHeight = footnoteSize.height + 11
+        let pill = NSRect(x: (Spec.width - footnoteSize.width) / 2 - 15,
+                          y: Spec.height - 330 - 7,
+                          width: footnoteSize.width + 30,
+                          height: pillHeight)
+        let pillPath = NSBezierPath(roundedRect: pill, xRadius: pill.height / 2, yRadius: pill.height / 2)
+        NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.72).setFill()
+        pillPath.fill()
+        NSColor(srgbRed: 0xE1 / 255.0, green: 0xE7 / 255.0, blue: 0xF0 / 255.0, alpha: 0.9).setStroke()
+        pillPath.lineWidth = 1
+        pillPath.stroke()
+        let footnoteAttributes: [NSAttributedString.Key: Any] = [.font: footnoteFont,
+                                                                .foregroundColor: Spec.textTertiary]
+        let footnoteRect = NSRect(x: pill.minX + 15,
+                                  y: pill.minY + (pillHeight - footnoteSize.height) / 2,
+                                  width: footnoteSize.width, height: footnoteSize.height)
+        (footnote as NSString).draw(in: footnoteRect, withAttributes: footnoteAttributes)
+    }
 
     NSGraphicsContext.restoreGraphicsState()
 
@@ -158,9 +168,15 @@ func render(scale: CGFloat, to url: URL) {
     }
 }
 
-let outputDirectory = URL(fileURLWithPath: CommandLine.arguments.count > 1
-                          ? CommandLine.arguments[1]
+let args = CommandLine.arguments
+let outputDirectory = URL(fileURLWithPath: args.count > 1
+                          ? args[1]
                           : FileManager.default.currentDirectoryPath)
+let copy = Copy(title: args.count > 2 ? args[2] : "安装 ToMP3",
+                subtitle: args.count > 3 ? args[3] : "把左边的应用拖到右边的「应用程序」文件夹",
+                footnote: args.count > 4
+                    ? args[4]
+                    : "已内置 ncmdump · Unlock Music · FFmpeg，无需另装转换工具")
 try? FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
-render(scale: 1, to: outputDirectory.appendingPathComponent("background-1x.png"))
-render(scale: 2, to: outputDirectory.appendingPathComponent("background-2x.png"))
+render(scale: 1, copy: copy, to: outputDirectory.appendingPathComponent("background-1x.png"))
+render(scale: 2, copy: copy, to: outputDirectory.appendingPathComponent("background-2x.png"))
