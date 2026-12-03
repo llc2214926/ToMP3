@@ -1,5 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 512 512">
-  <!-- ToMP3 图标：深蓝圆角方块 + 环形转换箭头 + 白色音符。跟界面主色 #2563EB / #16406B 一套 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!--
+    ToMP3 图标：深蓝圆角方块 + 环形转换箭头 + 白色音符（主色 #2563EB / #16406B 一套）。
+    画布按 Apple macOS 应用图标栅格：1024 × 1024，圆角方块本体 824 × 824 居中（左右上下各留 100），
+    这样在 Dock / 访达里与系统图标视觉尺寸一致；本体自带柔和投影。
+  -->
   <defs>
     <linearGradient id="bg" x1="0.15" y1="0" x2="0.85" y2="1">
       <stop offset="0" stop-color="#3C7EE6"/>
@@ -19,28 +23,37 @@
       <stop offset="0" stop-color="#FFFFFF"/>
       <stop offset="1" stop-color="#DCE8FF"/>
     </linearGradient>
-    <filter id="drop" x="-35%" y="-35%" width="170%" height="170%">
+    <filter id="noteDrop" x="-35%" y="-35%" width="170%" height="170%">
       <feDropShadow dx="0" dy="5" stdDeviation="7" flood-color="#081B33" flood-opacity="0.26"/>
+    </filter>
+    <!-- 图标本体投影：在 512 坐标系内给 4.5pt/5% 的柔和外阴影，换算到 1024 画布约为 8pt 位移、10pt 模糊 -->
+    <filter id="bodyDrop" x="-12%" y="-12%" width="124%" height="124%">
+      <feDropShadow dx="0" dy="4.5" stdDeviation="5.5" flood-color="#000000" flood-opacity="0.30"/>
     </filter>
   </defs>
 
-  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#bg)"/>
-  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#gloss)"/>
-  <rect x="17.5" y="17.5" width="477" height="477" rx="110.5"
-        fill="none" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="3"/>
+  <!-- 512 坐标系内的原始画稿，整体缩放并居中到 1024 画布的 824 × 824 安全区 -->
+  <g transform="translate(512 512) scale(1.7167) translate(-256 -256)">
+    <g filter="url(#bodyDrop)">
+      <rect x="16" y="16" width="480" height="480" rx="110" fill="url(#bg)"/>
+      <rect x="16" y="16" width="480" height="480" rx="110" fill="url(#gloss)"/>
+      <rect x="17.5" y="17.5" width="477" height="477" rx="108.5"
+            fill="none" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="3"/>
+    </g>
 
-  <!-- 环形转换箭头：两条 152° 弧（上下各一，各留 28° 缺口）+ 两枚切向箭头，组成「转换」风车 -->
-  <g stroke="url(#ring)" stroke-width="24" stroke-linecap="butt" fill="none">
-    <path d="M106.6 218.7 A154 154 0 0 1 405.4 218.7"/>
-    <path d="M405.4 293.3 A154 154 0 0 1 106.6 293.3"/>
-  </g>
-  <path d="M383.6 222.1 L416.0 261.4 L426.2 211.5 Z" fill="#9FC3FA"/>
-  <path d="M128.4 289.9 L96.0 250.6 L85.8 300.5 Z" fill="#9FC3FA"/>
+    <!-- 环形转换箭头：两条 152° 弧（上下各一，各留 28° 缺口）+ 两枚切向箭头，组成「转换」风车 -->
+    <g stroke="url(#ring)" stroke-width="24" stroke-linecap="butt" fill="none">
+      <path d="M106.6 218.7 A154 154 0 0 1 405.4 218.7"/>
+      <path d="M405.4 293.3 A154 154 0 0 1 106.6 293.3"/>
+    </g>
+    <path d="M383.6 222.1 L416.0 261.4 L426.2 211.5 Z" fill="#9FC3FA"/>
+    <path d="M128.4 289.9 L96.0 250.6 L85.8 300.5 Z" fill="#9FC3FA"/>
 
-  <!-- 白色音符 -->
-  <g filter="url(#drop)" transform="translate(12,-6)">
-    <ellipse cx="214" cy="338" rx="56" ry="43" transform="rotate(-20 214 338)" fill="url(#note)"/>
-    <rect x="258" y="142" width="26" height="200" rx="6" fill="url(#note)"/>
-    <path d="M284 142 C372 166 386 258 314 322 C356 252 348 196 284 180 Z" fill="url(#note)"/>
+    <!-- 白色音符 -->
+    <g filter="url(#noteDrop)" transform="translate(12,-6)">
+      <ellipse cx="214" cy="338" rx="56" ry="43" transform="rotate(-20 214 338)" fill="url(#note)"/>
+      <rect x="258" y="142" width="26" height="200" rx="6" fill="url(#note)"/>
+      <path d="M284 142 C372 166 386 258 314 322 C356 252 348 196 284 180 Z" fill="url(#note)"/>
+    </g>
   </g>
 </svg>
