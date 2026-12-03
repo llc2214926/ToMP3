@@ -151,7 +151,12 @@ enum L10n {
         "allDone": ("都转完了，右键“重新转换”可重跑。", "All done. Use “Convert again” in the context menu to rerun a file."),
         "noOutput": ("还没有可打开的输出目录", "No output folder is available yet"),
         "noSupportedFiles": ("文件夹中没有支持的音频或视频文件", "No supported audio or video files found in the folder"),
+        "batchBusy": ("另一个窗口正在转换，请等待当前批次完成", "Another window is converting. Wait for the current batch to finish."),
         "unsupported": ("不支持此文件格式：", "Unsupported file format: "),
+        "targetConflict": (
+            "与本批次已输出文件重名，已保留第一份：",
+            "Output name conflicts with an earlier file in this batch; kept the first output: "
+        ),
         "readFailed": ("无法读取 %@：%@", "Cannot read %@: %@"),
         "openFailed": ("无法打开位置：%@", "Cannot open location: %@"),
         "copy": ("复制", "Copy"),
@@ -214,37 +219,43 @@ enum L10n {
 
     static func error(_ message: String, language: AppLanguage) -> String {
         guard language == .english else { return message }
-        let translations: [(String, String)] = [
+        let fullMessages: [(String, String)] = [
             ("QQ 音乐接口返回 HTTP 错误", "QQ Music returned an HTTP error. Please retry later."),
-            ("找不到内置 ncmdump（", "Bundled ncmdump is missing ("),
-            ("找不到内置 um（", "Bundled um is missing ("),
-            ("取到 QQ 音乐密钥后仍解密失败：", "Decryption failed after retrieving a QQ Music key: "),
             ("文件尾没有 musicex 元数据", "No musicex metadata found"),
             ("QQ 音乐返回的密钥长度异常，无法解密", "QQ Music returned an invalid key length"),
             ("源文件读取被截断", "Source file was truncated"),
             ("读 QQ 音乐登录信息失败", "Cannot read QQ Music sign-in information"),
-            ("不支持此文件格式：", text("unsupported", language: language)),
-            ("应用内置 FFmpeg 文件缺失", text("missingTools", language: language)),
             ("ncmdump 没有输出", "ncmdump produced no output"),
             ("um 没有输出", "um produced no output"),
             ("um 认不出这个文件", text("umUnknown", language: language)),
             ("文件中没有可提取的音轨", text("noAudio", language: language)),
+            ("需要 QQ 音乐客户端的登录态", text("needLogin", language: language)),
+            ("QQ 音乐接口没返回密钥信息", text("qqNoKey", language: language)),
+            ("联网取 QQ 音乐密钥超时", text("qqTimeout", language: language)),
+            ("已取消", text("stopped", language: language)),
+            ("覆盖了已存在的同名文件", "Replaced an existing file"),
+            ("QQ 音乐没给这首歌的密钥", text("qqPermission", language: language)
+                + ". Check that the downloading account is signed in and has song/subscription access.")
+        ]
+        for (prefix, translation) in fullMessages where message.hasPrefix(prefix) {
+            return translation
+        }
+        let prefixes: [(String, String)] = [
+            ("找不到内置 ncmdump（", "Bundled ncmdump is missing ("),
+            ("找不到内置 um（", "Bundled um is missing ("),
+            ("应用内置转换工具缺失，请重新安装完整的 ToMP3", text("missingTools", language: language)),
+            ("应用内置 FFmpeg 文件缺失", text("missingTools", language: language)),
+            ("输出位置不可写，请选择其他文件夹。", text("unwritable", language: language)),
+            ("取到 QQ 音乐密钥后仍解密失败：", "Decryption failed after retrieving a QQ Music key: "),
+            ("不支持此文件格式：", text("unsupported", language: language)),
+            ("与本批次已输出文件重名，已保留第一份：", text("targetConflict", language: language)),
             ("无法识别文件中的音频：", text("badAudio", language: language)),
             ("MP3 转码失败：", text("encodeFailed", language: language)),
             ("MP3 校验失败：", text("verifyFailed", language: language)),
-            ("需要 QQ 音乐客户端的登录态", text("needLogin", language: language)),
-            ("QQ 音乐接口没返回密钥信息", text("qqNoKey", language: language)),
-            ("联网取 QQ 音乐密钥失败：", text("qqFetchFailed", language: language)),
-            ("联网取 QQ 音乐密钥超时", text("qqTimeout", language: language)),
-            ("已取消", text("stopped", language: language)),
-            ("覆盖了已存在的同名文件", "Replaced an existing file")
+            ("联网取 QQ 音乐密钥失败：", text("qqFetchFailed", language: language))
         ]
-        for (prefix, translation) in translations where message.hasPrefix(prefix) {
+        for (prefix, translation) in prefixes where message.hasPrefix(prefix) {
             return translation + message.dropFirst(prefix.count)
-        }
-        if message.hasPrefix("QQ 音乐没给这首歌的密钥") {
-            return text("qqPermission", language: language)
-                + ". Check that the downloading account is signed in and has song/subscription access."
         }
         return message
     }

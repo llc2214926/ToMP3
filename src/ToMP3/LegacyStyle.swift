@@ -167,6 +167,24 @@ private struct LegacyButtonAppearance: ViewModifier {
     }
 }
 
+extension AppAppearance {
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .system: nil
+        case .light: .light
+        case .dark: .dark
+        }
+    }
+
+    var nsAppearance: NSAppearance? {
+        switch self {
+        case .system: nil
+        case .light: NSAppearance(named: .aqua)
+        case .dark: NSAppearance(named: .darkAqua)
+        }
+    }
+}
+
 extension View {
     func legacyFont(_ size: CGFloat, weight: Font.Weight = .regular) -> some View {
         font(.custom("PingFang SC", size: size).weight(weight))
@@ -178,8 +196,7 @@ struct WindowChrome: NSViewRepresentable {
     let minimumSize: NSSize
     var title: String? = nil
     var backgroundColor: NSColor? = nil
-    var leadingAccessory: AnyView? = nil
-    var trailingAccessory: AnyView? = nil
+    var fullSizeContentView = false
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -188,7 +205,7 @@ struct WindowChrome: NSViewRepresentable {
         DispatchQueue.main.async {
             Self.configure(view.window, coordinator: context.coordinator, size: initialSize,
                            minimum: minimumSize, title: title, backgroundColor: backgroundColor,
-                           leadingAccessory: leadingAccessory, trailingAccessory: trailingAccessory)
+                           fullSizeContentView: fullSizeContentView)
         }
         return view
     }
@@ -197,26 +214,25 @@ struct WindowChrome: NSViewRepresentable {
         DispatchQueue.main.async {
             Self.configure(view.window, coordinator: context.coordinator, size: initialSize,
                            minimum: minimumSize, title: title, backgroundColor: backgroundColor,
-                           leadingAccessory: leadingAccessory, trailingAccessory: trailingAccessory)
+                           fullSizeContentView: fullSizeContentView)
         }
     }
 
     final class Coordinator {
         var configuredWindow: ObjectIdentifier?
-        var leadingAccessory: NSTitlebarAccessoryViewController?
-        var trailingAccessory: NSTitlebarAccessoryViewController?
     }
 
     private static func configure(_ window: NSWindow?, coordinator: Coordinator, size: NSSize,
                                   minimum: NSSize, title: String?, backgroundColor: NSColor?,
-                                  leadingAccessory: AnyView?, trailingAccessory: AnyView?) {
+                                  fullSizeContentView: Bool) {
         guard let window else { return }
+        if fullSizeContentView { window.styleMask.insert(.fullSizeContentView) }
         window.titleVisibility = title == nil ? .hidden : .visible
         if let title { window.title = title }
         window.titlebarAppearsTransparent = true
         if let backgroundColor { window.backgroundColor = backgroundColor }
         window.toolbar = nil
-        window.titlebarSeparatorStyle = .line
+        window.titlebarSeparatorStyle = fullSizeContentView ? .none : .line
         window.isMovableByWindowBackground = true
         window.minSize = minimum
         let identifier = ObjectIdentifier(window)
@@ -224,31 +240,5 @@ struct WindowChrome: NSViewRepresentable {
             coordinator.configuredWindow = identifier
             window.setContentSize(size)
         }
-        install(leadingAccessory, at: .left, on: window, backgroundColor: backgroundColor,
-                controller: &coordinator.leadingAccessory)
-        install(trailingAccessory, at: .right, on: window, backgroundColor: backgroundColor,
-                controller: &coordinator.trailingAccessory)
-    }
-
-    private static func install(_ content: AnyView?, at position: NSLayoutConstraint.Attribute,
-                                on window: NSWindow, backgroundColor: NSColor?,
-                                controller: inout NSTitlebarAccessoryViewController?) {
-        guard let content else { return }
-        if let controller, let hostingView = controller.view as? NSHostingView<AnyView> {
-            hostingView.rootView = content
-            hostingView.wantsLayer = true
-            hostingView.layer?.backgroundColor = backgroundColor?.cgColor
-            hostingView.frame.size.width = hostingView.fittingSize.width
-            return
-        }
-        let hostingView = NSHostingView(rootView: content)
-        hostingView.wantsLayer = true
-        hostingView.layer?.backgroundColor = backgroundColor?.cgColor
-        hostingView.frame = NSRect(x: 0, y: 0, width: hostingView.fittingSize.width, height: 54)
-        let accessory = NSTitlebarAccessoryViewController()
-        accessory.view = hostingView
-        accessory.layoutAttribute = position
-        window.addTitlebarAccessoryViewController(accessory)
-        controller = accessory
     }
 }

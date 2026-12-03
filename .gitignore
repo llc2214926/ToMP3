@@ -8,3 +8,5 @@
 /artifacts/
 /tests/
 .DS_Store
+/.pi
+/.workbuddy

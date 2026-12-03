@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 struct SettingsView: View {
@@ -115,24 +116,20 @@ private extension SettingsView {
                     Text(L10n.text("languageHint", language: language)).legacyFont(10.5).foregroundColor(palette.secondary)
                 }
                 Spacer(minLength: 8)
-                Menu {
-                    ForEach(AppLanguage.allCases, id: \.self) { value in
-                        Button(L10n.text(value == .chinese ? "chinese" : "english", language: language)) {
-                            save { $0.language = value }
-                        }
+                SettingsDropdown(
+                    label: L10n.text("language", language: language),
+                    title: L10n.text(language == .chinese ? "chinese" : "english", language: language),
+                    width: 148,
+                    palette: palette,
+                    options: AppLanguage.allCases.map { value in
+                        SettingsDropdownOption(
+                            id: value == .chinese ? "chinese" : "english",
+                            title: L10n.text(value == .chinese ? "chinese" : "english", language: language),
+                            selected: language == value,
+                            action: { save { $0.language = value } }
+                        )
                     }
-                } label: {
-                    HStack {
-                        Text(L10n.text(language == .chinese ? "chinese" : "english", language: language))
-                        Spacer(minLength: 12)
-                        Image(systemName: "chevron.down").font(.system(size: 10))
-                    }
-                    .legacyFont(11).foregroundColor(palette.text)
-                    .padding(.horizontal, 10).frame(width: 148, height: 34)
-                    .background(palette.surface, in: RoundedRectangle(cornerRadius: 7))
-                    .overlay(RoundedRectangle(cornerRadius: 7).stroke(palette.border, lineWidth: 1))
-                }
-                .menuStyle(.borderlessButton)
+                )
             }
             .padding(.bottom, 13)
             Rectangle().fill(palette.border).frame(height: 1)
@@ -289,24 +286,22 @@ private extension SettingsView {
                     Text(L10n.text("bitrateHint", language: language)).legacyFont(10.5).foregroundColor(palette.secondary)
                 }
                 Spacer(minLength: 8)
-                Menu {
-                    ForEach([0, 128, 192, 256, 320], id: \.self) { rate in
-                        Button(rate == 0 ? L10n.text("useVbr", language: language) : "\(rate) kbps · CBR") {
-                            save { $0.bitrate = rate }
-                        }
+                SettingsDropdown(
+                    label: L10n.text("bitrate", language: language),
+                    title: store.settings.bitrate == 0
+                        ? L10n.text("useVbr", language: language)
+                        : "\(store.settings.bitrate) kbps · CBR",
+                    width: 170,
+                    palette: palette,
+                    options: [0, 128, 192, 256, 320].map { rate in
+                        SettingsDropdownOption(
+                            id: "\(rate)",
+                            title: rate == 0 ? L10n.text("useVbr", language: language) : "\(rate) kbps · CBR",
+                            selected: store.settings.bitrate == rate,
+                            action: { save { $0.bitrate = rate } }
+                        )
                     }
-                } label: {
-                    HStack {
-                        Text(store.settings.bitrate == 0 ? L10n.text("useVbr", language: language) : "\(store.settings.bitrate) kbps · CBR")
-                        Spacer(minLength: 12)
-                        Image(systemName: "chevron.down").font(.system(size: 10))
-                    }
-                    .legacyFont(11).foregroundColor(palette.text)
-                    .padding(.horizontal, 10).frame(width: 170, height: 34)
-                    .background(palette.surface, in: RoundedRectangle(cornerRadius: 7))
-                    .overlay(RoundedRectangle(cornerRadius: 7).stroke(palette.border, lineWidth: 1))
-                }
-                .menuStyle(.borderlessButton)
+                )
             }
             .padding(.bottom, 13)
             settingDivider
@@ -508,10 +503,12 @@ private extension SettingsView {
     private func checkLogin() {
         guard loginState != "checking" else { return }
         loginState = "checking"
+        saveError = ""
         Task {
             do {
-                try await ConversionService.shared.checkQQLogin()
+                try await ConversionService.shared.checkQQLogin(language: language)
                 loginState = "loginAvailable"
+                saveError = ""
             } catch {
                 loginState = "notChecked"
                 saveError = L10n.error(error.localizedDescription, language: language)
@@ -561,6 +558,7 @@ struct AboutView: View {
         }
         .background(palette.card)
         .foregroundColor(palette.text)
+        .preferredColorScheme(store.settings.appearance.colorScheme)
         .background(WindowChrome(initialSize: NSSize(width: 420, height: 500),
                                  minimumSize: NSSize(width: 420, height: 500),
                                  title: L10n.text("about", language: language),
@@ -570,17 +568,120 @@ struct AboutView: View {
 
 @MainActor
 final class AboutWindowController: NSWindowController {
-    init(settings: SettingsStore, colorScheme: ColorScheme?) {
+    private var observation: AnyCancellable?
+
+    init(settings: SettingsStore) {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 420, height: 500),
                               styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.title = L10n.text("about", language: settings.settings.language)
+        window.appearance = settings.settings.appearance.nsAppearance
         window.isReleasedWhenClosed = false
         window.center()
         window.contentViewController = NSHostingController(
-            rootView: AboutView().environmentObject(settings).preferredColorScheme(colorScheme)
+            rootView: AboutView().environmentObject(settings)
         )
         super.init(window: window)
+        observation = settings.$settings.sink { [weak window] updated in
+            window?.appearance = updated.appearance.nsAppearance
+            window?.title = L10n.text("about", language: updated.language)
+        }
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+}
+
+private struct SettingsDropdownOption: Identifiable {
+    let id: String
+    let title: String
+    let selected: Bool
+    let action: () -> Void
+}
+
+private struct SettingsDropdown: View {
+    let label: String
+    let title: String
+    let width: CGFloat
+    let palette: ToMP3Palette
+    let options: [SettingsDropdownOption]
+    @State private var isPresented = false
+    @State private var hoveredOption: String?
+    @FocusState private var isFocused: Bool
+    @FocusState private var focusedOption: String?
+
+    var body: some View {
+        Button { isPresented.toggle() } label: {
+            HStack(spacing: 8) {
+                Text(title).lineLimit(1)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.down").font(.system(size: 10, weight: .semibold))
+            }
+            .legacyFont(11).foregroundColor(palette.text)
+            .padding(.horizontal, 10).frame(width: width, height: 34)
+            .background(palette.surface, in: RoundedRectangle(cornerRadius: 7))
+            .overlay(RoundedRectangle(cornerRadius: 7)
+                .stroke(isFocused || isPresented ? palette.primary : palette.border, lineWidth: isFocused ? 2 : 1))
+            .contentShape(RoundedRectangle(cornerRadius: 7))
+        }
+        .buttonStyle(.plain)
+        .focused($isFocused)
+        .accessibilityLabel(label)
+        .accessibilityValue(title)
+        .onMoveCommand { direction in
+            if direction == .down || direction == .up { isPresented = true }
+        }
+        .onChange(of: isPresented) { shown in
+            if !shown {
+                hoveredOption = nil
+                isFocused = true
+            }
+        }
+        .popover(isPresented: $isPresented, arrowEdge: .bottom) {
+            VStack(spacing: 3) {
+                ForEach(options) { option in
+                    Button {
+                        option.action()
+                        isPresented = false
+                    } label: {
+                        HStack(spacing: 8) {
+                            Text(option.title).lineLimit(1)
+                            Spacer(minLength: 4)
+                            if option.selected {
+                                Image(systemName: "checkmark").font(.system(size: 10, weight: .semibold))
+                            }
+                        }
+                        .legacyFont(11)
+                        .foregroundColor(option.selected ? palette.blueText : palette.text)
+                        .padding(.horizontal, 9)
+                        .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+                        .background(option.selected ? palette.blueSoft
+                            : (hoveredOption == option.id ? palette.hover : .clear),
+                            in: RoundedRectangle(cornerRadius: 6))
+                        .overlay(RoundedRectangle(cornerRadius: 6)
+                            .stroke(focusedOption == option.id ? palette.primary : .clear, lineWidth: 2).padding(1))
+                        .contentShape(RoundedRectangle(cornerRadius: 6))
+                    }
+                    .buttonStyle(.plain)
+                    .focused($focusedOption, equals: option.id)
+                    .accessibilityLabel(option.title)
+                    .accessibilityAddTraits(option.selected ? .isSelected : [])
+                    .onHover { hovering in
+                        hoveredOption = hovering ? option.id
+                            : (hoveredOption == option.id ? nil : hoveredOption)
+                    }
+                }
+            }
+            .padding(6)
+            .frame(width: width)
+            .background(palette.card, in: RoundedRectangle(cornerRadius: 9))
+            .overlay(RoundedRectangle(cornerRadius: 9).stroke(palette.border, lineWidth: 1))
+            .onAppear { focusedOption = options.first(where: \.selected)?.id ?? options.first?.id }
+            .onMoveCommand { direction in
+                guard direction == .down || direction == .up,
+                      let index = options.firstIndex(where: { $0.id == focusedOption }) else { return }
+                let next = min(max(index + (direction == .down ? 1 : -1), 0), options.count - 1)
+                focusedOption = options[next].id
+            }
+            .onExitCommand { isPresented = false }
+        }
+    }
 }

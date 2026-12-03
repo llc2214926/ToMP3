@@ -19,7 +19,7 @@ struct ToMP3App: App {
                     if let aboutWindow {
                         aboutWindow.showWindow(nil)
                     } else {
-                        let window = AboutWindowController(settings: settings, colorScheme: colorScheme)
+                        let window = AboutWindowController(settings: settings)
                         aboutWindow = window
                         window.showWindow(nil)
                     }
@@ -34,13 +34,7 @@ struct ToMP3App: App {
         }
     }
 
-    private var colorScheme: ColorScheme? {
-        switch settings.settings.appearance {
-        case .system: nil
-        case .light: .light
-        case .dark: .dark
-        }
-    }
+    private var colorScheme: ColorScheme? { settings.settings.appearance.colorScheme }
 }
 
 @MainActor
@@ -48,6 +42,8 @@ private struct MainView: View {
     @EnvironmentObject private var store: SettingsStore
     @Environment(\.colorScheme) private var colorScheme
     @State private var jobs: [ConversionJob] = []
+    @State private var jobPaths: Set<String> = []
+    @State private var importTasks: [UUID: Task<Void, Never>] = [:]
     @State private var selectedID: UUID?
     @State private var task: Task<Void, Never>?
     @State private var batchIndex = 0
@@ -62,6 +58,7 @@ private struct MainView: View {
     private var language: AppLanguage { store.settings.language }
     private var palette: ToMP3Palette { ToMP3Palette(colorScheme) }
     private var running: Bool { task != nil }
+    private var otherWindowRunning: Bool { !running && store.activeBatchID != nil }
     private var pendingJobs: [ConversionJob] { jobs.filter { $0.state != .done && $0.state != .skipped } }
 
     var body: some View {
@@ -87,7 +84,7 @@ private struct MainView: View {
         .font(.custom("PingFang SC", size: 13))
         .background(WindowChrome(initialSize: NSSize(width: 1040, height: 680),
                                  minimumSize: NSSize(width: 900, height: 640),
-                                 backgroundColor: NSColor(palette.window)))
+                                 backgroundColor: NSColor(palette.window), fullSizeContentView: true))
         .ignoresSafeArea(edges: .top)
         .alert(L10n.text("workspace", language: language), isPresented: $showingError) {
             Button(L10n.text("done", language: language), role: .cancel) {}
@@ -96,13 +93,22 @@ private struct MainView: View {
             for provider in providers {
                 provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
                     let url = item as? URL ?? (item as? Data).flatMap { URL(dataRepresentation: $0, relativeTo: nil) }
-                    if let url { DispatchQueue.main.async { ingest(url) } }
+                    if let url { DispatchQueue.main.async { ingest([url]) } }
                 }
             }
             return !providers.isEmpty
         }
         .onChange(of: store.settings.language) { _ in refreshUnsupportedNotes() }
-        .onDisappear { task?.cancel() }
+        .onDisappear {
+            task?.cancel()
+            importTasks.values.forEach { $0.cancel() }
+        }
+        .onAppear {
+            if let iconURL = Bundle.main.url(forResource: "icon", withExtension: "icns"),
+               let icon = NSImage(contentsOf: iconURL) {
+                NSApplication.shared.applicationIconImage = icon
+            }
+        }
     }
 }
 
@@ -353,6 +359,9 @@ extension MainView {
                     if running {
                         Text(L10n.text("busyOptions", language: language))
                             .legacyFont(10.5).foregroundColor(palette.secondary)
+                    } else if otherWindowRunning {
+                        Text(L10n.text("batchBusy", language: language))
+                            .legacyFont(10.5).foregroundColor(palette.secondary)
                     }
                 }
             }
@@ -376,7 +385,7 @@ extension MainView {
                         }.frame(maxWidth: .infinity)
                     }
                     .buttonStyle(LegacyButtonStyle(palette: palette, kind: .primary))
-                    .disabled(pendingJobs.isEmpty)
+                    .disabled(pendingJobs.isEmpty || otherWindowRunning)
                 }
                 Button(action: openOutput) {
                     HStack(spacing: 7) {
@@ -411,7 +420,6 @@ extension MainView {
                     Text(L10n.text("changeLocation", language: language))
                 }
                 .buttonStyle(LegacyButtonStyle(palette: palette, kind: .link, compact: true))
-                    .padding(.leading, -8)
             }
             .padding(.horizontal, 12).padding(.vertical, 10)
             .background(palette.surface, in: RoundedRectangle(cornerRadius: 9))
@@ -422,15 +430,12 @@ extension MainView {
     private var qualityOption: some View {
         VStack(alignment: .leading, spacing: 9) {
             Text(L10n.text("quality", language: language)).legacyFont(11).foregroundColor(palette.secondary)
-            GeometryReader { geometry in
-                let width = max((geometry.size.width - 4) / 3, 0)
-                HStack(spacing: 2) {
-                    qualitySegment(.compact, width: width)
-                    qualitySegment(.balanced, width: width)
-                    qualitySegment(.high, width: width)
-                }
+            HStack(spacing: 2) {
+                qualitySegment(.compact)
+                qualitySegment(.balanced)
+                qualitySegment(.high)
             }
-            .frame(height: 40)
+            .frame(height: 32)
             .padding(4)
             .background(palette.surface, in: RoundedRectangle(cornerRadius: 9))
             .overlay(RoundedRectangle(cornerRadius: 9).stroke(palette.border, lineWidth: 1))
@@ -445,17 +450,18 @@ extension MainView {
                 }
             }
             .buttonStyle(LegacyButtonStyle(palette: palette, kind: .link, compact: true))
-            .padding(.leading, -8)
         }
     }
 
-    private func qualitySegment(_ quality: Mp3Quality, width: CGFloat) -> some View {
+    private func qualitySegment(_ quality: Mp3Quality) -> some View {
         let selected = store.settings.bitrate == 0 && store.settings.quality == quality
         let title = quality == .compact ? L10n.text("compact", language: language)
             : quality == .balanced ? L10n.text("balanced", language: language)
             : L10n.text("high", language: language)
         return Button {
-            _ = store.update { $0.quality = quality; $0.bitrate = 0 }
+            if let error = store.update({ $0.quality = quality; $0.bitrate = 0 }) {
+                showError(L10n.format("saveFailed", language: language, error))
+            }
         } label: {
             ZStack {
                 RoundedRectangle(cornerRadius: 6)
@@ -465,11 +471,10 @@ extension MainView {
                     .lineLimit(1).minimumScaleFactor(0.8)
                     .padding(.horizontal, 2)
             }
-            .frame(width: width, height: 32)
+            .frame(maxWidth: .infinity, minHeight: 32)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .frame(width: width, height: 32)
         .contentShape(Rectangle())
         .onHover { hoveringQuality = $0 ? quality : (hoveringQuality == quality ? nil : hoveringQuality) }
     }
@@ -488,7 +493,6 @@ extension MainView {
                 }
             }
             .buttonStyle(LegacyButtonStyle(palette: palette, kind: .link, compact: true))
-            .padding(.leading, -8)
         }
     }
 
@@ -539,53 +543,40 @@ extension MainView {
         panel.canCreateDirectories = false
         panel.treatsFilePackagesAsDirectories = false
         guard panel.runModal() == .OK else { return }
-        panel.urls.forEach(ingest)
+        ingest(panel.urls)
     }
 
-    private func ingest(_ url: URL) {
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) else { return }
-        if isDirectory.boolValue {
-            do {
-                guard let enumerator = FileManager.default.enumerator(
-                    at: url, includingPropertiesForKeys: [.isDirectoryKey],
-                    options: [.skipsHiddenFiles, .skipsPackageDescendants]
-                ) else { return }
-                var added = 0
-                for case let child as URL in enumerator {
-                    let values = try child.resourceValues(forKeys: [.isDirectoryKey])
-                    if values.isDirectory == true || FormatCatalog.match(child) == nil { continue }
-                    if add(child) { added += 1 }
-                }
-                if added == 0 { notice = L10n.text("noSupportedFiles", language: language) }
-            } catch { showError(L10n.format("readFailed", language: language, url.lastPathComponent, error.localizedDescription)) }
-        } else {
-            _ = add(url)
+    private func ingest(_ urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        let id = UUID()
+        importTasks[id] = Task {
+            defer { importTasks[id] = nil }
+            let scanned = await Task.detached(priority: .userInitiated) {
+                SourceScanner.scan(urls)
+            }.value
+            guard !Task.isCancelled else { return }
+            let outcome = SourceScanner.merge(scanned, into: &jobs, knownPaths: &jobPaths, language: language)
+            if outcome.added > 0 { notice = "" }
+            if let failed = scanned.failedItem {
+                showError(L10n.format("readFailed", language: language, failed.name, failed.detail))
+            } else if scanned.scannedDirectory && outcome.directoryAdded == 0 && outcome.added == 0 {
+                notice = L10n.text("noSupportedFiles", language: language)
+            }
         }
-    }
-
-    @discardableResult
-    private func add(_ url: URL) -> Bool {
-        let normalized = url.standardizedFileURL
-        guard !jobs.contains(where: { $0.source.path == normalized.path }) else { return false }
-        let job = ConversionJob(source: normalized)
-        if FormatCatalog.match(normalized) == nil {
-            job.state = .skipped
-            job.note = L10n.text("unsupported", language: language) + normalized.pathExtension
-        }
-        jobs.append(job)
-        notice = ""
-        return true
     }
 
     private func removeSelected() {
         guard !running, let selectedID else { return }
+        if let job = jobs.first(where: { $0.id == selectedID }) {
+            jobPaths.remove(job.source.path)
+        }
         jobs.removeAll { $0.id == selectedID }
         self.selectedID = nil
     }
 
     private func remove(_ job: ConversionJob) {
         guard !running else { return }
+        jobPaths.remove(job.source.path)
         jobs.removeAll { $0.id == job.id }
         if selectedID == job.id { selectedID = nil }
     }
@@ -593,6 +584,7 @@ extension MainView {
     private func clearQueue() {
         guard !running else { return }
         jobs.removeAll()
+        jobPaths.removeAll()
         selectedID = nil
         notice = ""
     }
@@ -612,12 +604,22 @@ extension MainView {
             notice = jobs.isEmpty ? L10n.text("noFiles", language: language) : L10n.text("allDone", language: language)
             return
         }
+        let batchID = UUID()
+        guard store.acquireBatch(batchID) else {
+            notice = L10n.text("batchBusy", language: language)
+            return
+        }
         let snapshot = store.settings
+        let claimedOutputs = BatchOutputs()
         batchTotal = pending.count
         batchIndex = 0
         progress = 0
         notice = ""
         task = Task {
+            defer {
+                task = nil
+                store.releaseBatch(batchID)
+            }
             for (index, job) in pending.enumerated() {
                 if Task.isCancelled { break }
                 batchIndex = index + 1
@@ -629,7 +631,8 @@ extension MainView {
                         ? job.source.deletingLastPathComponent()
                         : URL(fileURLWithPath: snapshot.outputDirectory, isDirectory: true)
                     let result = try await ConversionService.shared.convert(
-                        source: job.source, outputDirectory: destination, settings: snapshot
+                        source: job.source, outputDirectory: destination, settings: snapshot,
+                        claimedOutputs: claimedOutputs
                     )
                     job.state = .done
                     job.note = result.detail
@@ -647,20 +650,7 @@ extension MainView {
             if Task.isCancelled {
                 for job in pending where job.state == .waiting { job.state = .canceled }
             }
-            task = nil
         }
-    }
-
-    private func chooseOutput() {
-        let panel = NSOpenPanel()
-        panel.title = L10n.text("selectOutput", language: language)
-        panel.prompt = L10n.text("chooseFolder", language: language)
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.allowsMultipleSelection = false
-        panel.canCreateDirectories = true
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        _ = store.update { $0.outputDirectory = url.path }
     }
 
     private func openSettings(page: String = "appearance") {
@@ -669,10 +659,6 @@ extension MainView {
                               ? "showSettingsWindow:" : "showPreferencesWindow:")
         NSApp.sendAction(action, to: nil, from: nil)
     }
-
-    private func openOutputSettings() { openSettings(page: "output") }
-    private func openQualitySettings() { openSettings(page: "quality") }
-    private func openKeysSettings() { openSettings(page: "keys") }
 
     private func openOutput() {
         guard let url = outputURL else { notice = L10n.text("noOutput", language: language); return }
